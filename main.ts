@@ -1386,7 +1386,7 @@ class FontRenderer {
 
     const scaleY = size / 100;
     const scaleX = scaleY * cond;
-    const strokeW = bold ? (serif ? 14.5 : 13.8) : serif ? 10.6 : 9.6;
+    const strokeW = bold ? (serif ? 14.8 : size >= 13.5 ? 15.2 : 13.8) : serif ? 10.6 : 9.6;
     const adv = def.adv * scaleX;
     if (ch === ' ') {
       const g: CachedGlyph = { width: 0, height: 0, xOff: 0, yOff: 0, alpha: new Float32Array(0), advance: adv };
@@ -1474,10 +1474,10 @@ class FontRenderer {
       }
     }
 
-    // Crisp gamma boost for legible sub-12px dark text on light newsprint
+    // Crisp gamma boost for legible headline and newsprint dark text down to 300px
     for (let i = 0; i < alpha.length; i++) {
       const v = Math.min(1, alpha[i]!);
-      alpha[i] = size <= 14 ? Math.pow(v, 0.78) : v;
+      alpha[i] = size <= 18 ? Math.pow(v, 0.78) : v;
     }
 
     const g: CachedGlyph = { width: gw, height: gh, xOff, yOff, alpha, advance: adv };
@@ -1690,12 +1690,12 @@ function encodePNG(canvas: Canvas2D): Buffer {
   return Buffer.concat([sig, cIHDR, cIDAT, cIEND]);
 }
 
-// ---------- Editorial Broadsheet Content, World Map, Charts & 14 Custom Scenes ----------
+// ---------- Editorial Broadsheet Content, World Map, Charts & 16 Custom Scenes ----------
 
 const PAPER = hex('#F6F1E5');
 const CARD_BG = hex('#FCF9F1');
 const BAND_BG = hex('#EBE4D3');
-const INK = hex('#151821');
+const INK = hex('#0B0D14');
 const INK_2 = hex('#383E4B');
 const SLATE = hex('#5D6473');
 const RULE = hex('#CEC5B0');
@@ -1722,7 +1722,7 @@ interface CardStory {
   readonly metric: string;
   readonly summary: string;
   readonly source: string;
-  readonly drawScene: (c: Canvas2D, x: number, y: number, w: number, h: number) => void;
+  readonly drawScene: (c: Canvas2D, x: number, y: number, w: number, h: number, f: FontRenderer) => void;
 }
 
 interface WireStory {
@@ -1810,13 +1810,15 @@ const MAP_PINS: readonly MapPin[] = [
   { id: 5, lon: -2.0, lat: 53.5, label: '5 London/AI' },
   { id: 6, lon: 23.5, lat: 35.5, label: '6 Crete' },
   { id: 7, lon: 97.1, lat: 19.7, label: '7 Moe Bye' },
-  { id: 8, lon: 37.5, lat: 30.5, label: '8 Jerusalem' },
+  { id: 8, lon: 39.2, lat: 32.0, label: '8 Jerusalem' },
   { id: 9, lon: -118.4, lat: 33.9, label: '9 LA' },
   { id: 10, lon: -74.0, lat: 40.7, label: '10 NYC' },
   { id: 11, lon: -59.0, lat: -51.7, label: '11 Falklands' },
   { id: 12, lon: -56.2, lat: -34.9, label: '12 Montevideo' },
   { id: 13, lon: 27.1, lat: -32.8, label: '13 E. Cape' },
   { id: 14, lon: 105.0, lat: 42.0, label: '14 Orbit' },
+  { id: 15, lon: -96.5, lat: 39.5, label: '15 US Retail' },
+  { id: 16, lon: 31.8, lat: 29.8, label: '16 Gaza' },
 ];
 
 const MAP_CALLOUTS: readonly MapCallout[] = [
@@ -1826,9 +1828,11 @@ const MAP_CALLOUTS: readonly MapCallout[] = [
   { id: 4, lon: 39.0, lat: 57.5, tag: '1,246 DRONES', dx: 8, dy: -8 },
   { id: 5, lon: -2.0, lat: 53.5, tag: 'AI CRYPTO', dx: -52, dy: -9 },
   { id: 9, lon: -118.4, lat: 33.9, tag: 'M5.0 LA', dx: -42, dy: 8 },
-  { id: 10, lon: -74.0, lat: 40.7, tag: 'MACY\'S 100th', dx: 8, dy: -5 },
+  { id: 10, lon: -74.0, lat: 40.7, tag: 'MACY\'S 100th', dx: 8, dy: -6 },
   { id: 11, lon: -59.0, lat: -51.7, tag: 'ITLOS 18-3', dx: 8, dy: -2 },
   { id: 14, lon: 105.0, lat: 42.0, tag: 'TIANGONG', dx: -26, dy: -16 },
+  { id: 15, lon: -96.5, lat: 39.5, tag: '$13.1B FRI', dx: -24, dy: -16 },
+  { id: 16, lon: 31.8, lat: 29.8, tag: 'GAZA MSF', dx: -16, dy: 11 },
 ];
 
 function drawDarkAtlasMap(c: Canvas2D, f: FontRenderer, x: number, y: number, w: number, h: number): void {
@@ -1837,7 +1841,7 @@ function drawDarkAtlasMap(c: Canvas2D, f: FontRenderer, x: number, y: number, w:
 
   c.fillRect(x, y, w, 17, solid(NAVY));
   f.drawText(c, 'GLOBAL ATLAS — WHERE 28 NOVEMBER HAPPENED', x + 7, y + 3.5, 9.2, GOLD, { bold: true });
-  f.drawText(c, '14 illustrated scenes + orbit', x + w - 7, y + 4, 8.0, hex('#D6DFEC'), { align: 'right', cond: 0.94 });
+  f.drawText(c, '16 illustrated scenes + orbit', x + w - 7, y + 4, 8.0, hex('#D6DFEC'), { align: 'right', cond: 0.94 });
 
   const mx = x + 3;
   const my = y + 18;
@@ -1904,32 +1908,33 @@ function drawDarkAtlasMap(c: Canvas2D, f: FontRenderer, x: number, y: number, w:
   for (const pin of MAP_PINS) {
     const px = projX(pin.lon);
     const py = projY(pin.lat);
-    const fill = pin.id === 1 ? CRIMSON : pin.id === 14 ? TEAL : NAVY;
-    const ring = pin.id === 1 ? GOLD : WHITE;
-    drawPinCircle(c, f, px, py, 6.2, pin.id, fill, ring);
+    const fill = pin.id === 1 ? CRIMSON : pin.id === 14 ? TEAL : pin.id === 15 ? GREEN : pin.id === 16 ? CRIMSON : NAVY;
+    const ring = pin.id === 1 || pin.id === 15 ? GOLD : WHITE;
+    drawPinCircle(c, f, px, py, 5.8, pin.id, fill, ring);
   }
   c.popClip();
 
-  // Concise 2-row numbered key strip below map
+  // Concise 2-row numbered key strip below map (16 pins)
   const keyY = my + mh + 3;
-  const row1 = MAP_PINS.slice(0, 7);
-  const row2 = MAP_PINS.slice(7);
+  const row1 = MAP_PINS.slice(0, 8);
+  const row2 = MAP_PINS.slice(8);
   const drawKeyRow = (pins: readonly MapPin[], ry: number): void => {
-    const step = (w - 12) / 7;
+    const step = (w - 10) / 8;
     for (let i = 0; i < pins.length; i++) {
       const pin = pins[i]!;
       const numStr = String(pin.id);
       const nameStr = pin.label.slice(numStr.length + 1);
-      const kx = x + 6 + i * step;
-      const nw = f.drawText(c, numStr, kx, ry, 7.4, pin.id === 1 ? CRIMSON : NAVY, { bold: true, cond: 0.94 });
-      f.drawText(c, ` ${nameStr}`, kx + nw, ry, 7.4, INK_2, { cond: 0.94 });
+      const kx = x + 5 + i * step;
+      const numCol = pin.id === 1 || pin.id === 16 ? CRIMSON : pin.id === 15 ? GREEN : NAVY;
+      const nw = f.drawText(c, numStr, kx, ry, 7.1, numCol, { bold: true, cond: 0.92 });
+      f.drawText(c, ` ${nameStr}`, kx + nw, ry, 7.1, INK_2, { cond: 0.91 });
     }
   };
   drawKeyRow(row1, keyY);
-  drawKeyRow(row2, keyY + 9.5);
+  drawKeyRow(row2, keyY + 9.2);
 }
 
-// ---------- 14 Bespoke Editorial Illustrations (Proportional to Bounding Box) ----------
+// ---------- 16 Bespoke Editorial Illustrations (Proportional to Bounding Box) ----------
 
 function drawSceneTaipei(c: Canvas2D, x: number, y: number, w: number, h: number): void {
   c.pushClip(x, y, w, h);
@@ -2209,24 +2214,68 @@ function drawSceneTiangong(c: Canvas2D, x: number, y: number, w: number, h: numb
   c.popClip();
 }
 
-// ---------- Verified Stories Data (46 Total Stories) ----------
+function drawSceneBlackFriday(c: Canvas2D, x: number, y: number, w: number, h: number, f: FontRenderer): void {
+  c.pushClip(x, y, w, h);
+  c.fillRect(x, y, w, h, linGrad(x, y, x, y + h, [[0, hex('#0E2034')], [0.6, hex('#123D36')], [1, hex('#0C2B27')]]));
+  // Ascending retail bar chart silhouette behind KPI
+  for (let i = 0; i < 4; i++) {
+    const bh = h * (0.2 + i * 0.14);
+    c.fillRect(x + 10 + i * 16, y + h - bh - 4, 11, bh, solid(hex(i === 3 ? '#38B27B' : '#246A56', 190)));
+  }
+  // Shopping bag silhouette bottom-left
+  const bx = x + 12;
+  const by = y + h * 0.46;
+  c.strokePath(new PathBuilder().arc(bx + 12, by, 7, 8, Math.PI, Math.PI * 2), 2.2, GOLD);
+  c.fillRoundRect(bx, by, 24, 24, 2.5, solid(hex('#1D5E4C')));
+  c.strokeRoundRect(bx, by, 24, 24, 2.5, 1.1, GOLD);
+  // Prominent high-contrast $13.1B & +11.1% display metric inside scene
+  c.fillRoundRect(x + w * 0.24, y + 19, w * 0.71, h - 24, 4, solid(hex('#0A192A', 225)));
+  c.strokeRoundRect(x + w * 0.24, y + 19, w * 0.71, h - 24, 4, 1, GOLD);
+  f.drawText(c, '$13.1B', x + w * 0.6, y + 26.5, 22, GOLD, { bold: true, align: 'center', cond: 0.95 });
+  c.fillRoundRect(x + w * 0.34, y + 53.5, w * 0.51, 16, 3, solid(GREEN));
+  f.drawText(c, '+11.1% YoY', x + w * 0.6, y + 56, 9.8, WHITE, { bold: true, align: 'center', cond: 0.95 });
+  c.popClip();
+}
+
+function drawSceneGazaMSF(c: Canvas2D, x: number, y: number, w: number, h: number): void {
+  c.pushClip(x, y, w, h);
+  c.fillRect(x, y, w, h, linGrad(x, y, x, y + h, [[0, hex('#1B2233')], [0.65, hex('#46252B')], [1, hex('#2D1B22')]]));
+  // White marked clinic building
+  const bx = x + 12;
+  const by = y + h * 0.36;
+  c.fillRect(bx, by, w * 0.52, h * 0.64, solid(hex('#E9EDF2')));
+  c.fillRect(bx, by, w * 0.52, 6, solid(NAVY));
+  // Bold red MSF medical cross on facade
+  const cx = bx + w * 0.26;
+  const cy = by + h * 0.32;
+  c.fillRect(cx - 3.5, cy - 11, 7, 22, solid(CRIMSON));
+  c.fillRect(cx - 11, cy - 3.5, 22, 7, solid(CRIMSON));
+  // Perimeter blast & smoke right beside compound
+  c.fillCircle(x + w * 0.74, y + h * 0.54, h * 0.24, solid(hex('#3A363B', 220)));
+  c.fillCircle(x + w * 0.79, y + h * 0.34, h * 0.2, solid(hex('#262328', 195)));
+  c.fillCircle(x + w * 0.72, y + h * 0.74, h * 0.16, solid(hex('#EB6E2D', 225)));
+  c.strokePolyline([[x + w * 0.88, y + 14], [x + w * 0.74, y + h * 0.62]], 1.4, hex('#FFB478', 210), [3, 2]);
+  c.popClip();
+}
+
+// ---------- Verified Stories Data (48 Total Stories) ----------
 
 const SUBMAP_CARDS: readonly CardStory[] = [
   {
     id: 3, status: 'CONFIRMED', topic: 'SCHOOL BLAST', region: 'S. ASIA · ASADABAD', regionColor: CRIMSON,
-    headline: 'Mining blast beside Afghan school kills 10',
-    metric: '10 dead, 110 hurt:', summary: 'Interior Ministry count; depot blew up',
+    headline: 'Afghan school blast kills 10, hurts 110',
+    metric: '10 dead, 110 hurt:', summary: 'Interior Ministry count; explosives depot blew up',
     source: '≈05:00 UTC · Guardian · AP · AJ', drawScene: drawSceneAfghanistan,
   },
   {
     id: 4, status: 'CLAIM', topic: 'DRONE CLASH', region: 'RUS/UKR · MOSCOW / KYIV', regionColor: AMBER,
-    headline: 'Russia claims 1,246 drones; 10 dead in Ukraine',
-    metric: '1,246 claimed:', summary: '400+ at Moscow; Kyiv power grid hit',
+    headline: 'Russia: 1,246 drones; 10 dead in Ukraine',
+    metric: '1,246 claimed:', summary: '400+ at Moscow; Kyiv power & water hit',
     source: '≈05:00 UTC · Reuters · KI · WaPo', drawScene: drawSceneDrones,
   },
   {
     id: 5, status: 'REPORTED', topic: 'AI CRYPTO', region: 'TECH/AI · GLOBAL / UK', regionColor: INDIGO,
-    headline: 'AI crypto math warning stirs security debate',
+    headline: 'AI crypto math leak sparks security fear',
     metric: 'Scott Aaronson:', summary: 'warns labs hold crypto math; RSA intact',
     source: 'Sat 28 Nov · Guardian · BBC', drawScene: drawSceneCrypto,
   },
@@ -2235,128 +2284,136 @@ const SUBMAP_CARDS: readonly CardStory[] = [
 const MID_ROW_CARDS: readonly CardStory[] = [
   {
     id: 6, status: 'CONFIRMED', topic: 'SEA RESCUES', region: 'EUROPE · CRETE', regionColor: TEAL,
-    headline: 'Over 1,000 migrants reach Crete & Gavdos',
-    metric: '1,000+ landed:', summary: 'rescued from Libya boats; 2 bodies off Gavdos',
-    source: 'Sat 28 Nov · Reuters · AP · Kathimerini', drawScene: drawSceneCrete,
+    headline: '1,000+ migrants rescued off Crete & Gavdos',
+    metric: '1,000+ landed:', summary: 'rescued from Libya boats; 2 dead',
+    source: 'Sat 28 Nov · Reuters · AP', drawScene: drawSceneCrete,
   },
   {
     id: 7, status: 'REPORTED', topic: 'WEDDING HIT', region: 'SE ASIA · MOE BYE', regionColor: ORANGE,
-    headline: 'Myanmar airstrike on wedding kills 21',
-    metric: '21 dead:', summary: 'incl. 5 children; second strike hit rescuers',
-    source: '≈12:00 UTC · AFP · Al Jazeera · Arab News', drawScene: drawSceneMyanmar,
+    headline: 'Myanmar wedding hit kills 21, incl. 5 kids',
+    metric: '21 dead:', summary: 'second strike hit Moe Bye rescuers',
+    source: '≈12:00 UTC · AFP · Al Jazeera', drawScene: drawSceneMyanmar,
   },
   {
     id: 8, status: 'CONFIRMED', topic: 'UNITY OFFER', region: 'MID. EAST · JERUSALEM', regionColor: BLUE,
-    headline: 'Netanyahu offers Eisenkot first PM turn',
-    metric: 'Rotation bid:', summary: 'Eisenkot holds Dec 6 mandate; agrees to talks',
+    headline: 'Netanyahu offers rival Eisenkot 1st PM',
+    metric: 'Rotation offer:', summary: 'Eisenkot holds Dec 6 mandate; talks',
     source: '≈18:00 UTC · Guardian · CNN · ToI', drawScene: drawSceneJerusalem,
   },
   {
     id: 9, status: 'CONFIRMED', topic: 'M5.0 QUAKE', region: 'N. AMERICA · LOS ANGELES', regionColor: CRIMSON,
-    headline: 'M5.0 quake off Manhattan Beach shakes LA',
-    metric: '40+ aftershocks:', summary: 'LAX Terminal 7 glass broken; 0 serious hurt',
-    source: '17:30 UTC · USGS · Caltech · Guardian', drawScene: drawSceneLAQuake,
+    headline: 'M5.0 quake shakes LA; 40+ aftershocks',
+    metric: '40+ quakes:', summary: 'off Manhattan Beach; LAX glass hit',
+    source: '17:30 UTC · USGS · Caltech', drawScene: drawSceneLAQuake,
   },
 ];
 
 const LOWER_ROW_CARDS: readonly CardStory[] = [
   {
     id: 10, status: 'CONFIRMED', topic: '100th PARADE', region: 'N. AMERICA · NYC', regionColor: ORANGE,
-    headline: 'Macy\'s 100th parade 2 days late',
-    metric: 'First delay:', summary: 'in 100 yrs after US storm >900k outages',
+    headline: 'Macy\'s 100th parade marches 2 days late',
+    metric: 'First delay:', summary: 'in 100 yrs after >900k storm cuts',
     source: '13:30 UTC · CBS · CNN · AJ', drawScene: drawSceneMacys,
   },
   {
     id: 11, status: 'OFFICIAL', topic: 'SEA COURT', region: 'LATIN AM. · FALKLANDS', regionColor: GREEN,
-    headline: 'Sea court rejects Falklands oil halt',
-    metric: '18-3 vote:', summary: 'ITLOS lacks sovereignty reach; Sea Lion stays',
+    headline: 'Sea court rejects Falklands oil halt 18-3',
+    metric: '18-3 ITLOS:', summary: 'lacks sovereignty reach; drilling stays',
     source: 'Sat 28 Nov · ITLOS · CNN', drawScene: drawSceneFalklands,
   },
   {
     id: 12, status: 'OFFICIAL', topic: 'FINAL 1-0', region: 'LATIN AM. · MONTEVIDEO', regionColor: GREEN,
-    headline: 'Palmeiras win 4th Libertadores 1-0',
-    metric: '4th title:', summary: 'Ramon Sosa 52\' header beats Estudiantes',
+    headline: 'Palmeiras win 4th Copa Libertadores 1-0',
+    metric: '52\' header:', summary: 'Ramon Sosa beats Estudiantes',
     source: '20:00 UTC · FIFA.com · Reuters', drawScene: drawSceneLibertadores,
   },
   {
     id: 13, status: 'OFFICIAL', topic: 'STATE FUNERAL', region: 'AFRICA · E. CAPE', regionColor: GREEN,
-    headline: 'SA buries Phumzile Mlambo-Ngcuka',
-    metric: 'Aged 71:', summary: 'ex-deputy pres. & UN Women chief eulogized',
+    headline: 'South Africa buries Mlambo-Ngcuka, 71',
+    metric: 'State funeral:', summary: 'ex-deputy pres. & UN Women chief',
     source: '≈08:00 UTC · Presidency · SAnews', drawScene: drawSceneSouthAfrica,
   },
+];
+
+const SPOTLIGHT_CARDS: readonly CardStory[] = [
   {
     id: 14, status: 'OFFICIAL', topic: 'ORBIT HANDOVER', region: 'SPACE · TIANGONG', regionColor: TEAL,
     headline: 'Tiangong handover; 1st foreign guest',
-    metric: 'Zeeshan Ali:', summary: 'Pakistan astronaut set to return on SZ-23',
+    metric: 'Zeeshan Ali:', summary: 'Pakistan astronaut set to return on Shenzhou-23 after joint work',
     source: 'Sat 28 Nov · CMSA · China Daily', drawScene: drawSceneTiangong,
+  },
+  {
+    id: 15, status: 'CONFIRMED', topic: 'RECORD SALES', region: 'N. AMERICA · US RETAIL', regionColor: GREEN,
+    headline: 'Black Friday hits $13.1B (+11.1% YoY)',
+    metric: 'Adobe Analytics:', summary: 'topped $12.9B forecast on electronics, toys & gaming',
+    source: 'Sat 28 Nov · Reuters · Adobe', drawScene: drawSceneBlackFriday,
+  },
+  {
+    id: 16, status: 'CONFIRMED', topic: 'CLINIC HIT', region: 'MID. EAST · GAZA CITY', regionColor: CRIMSON,
+    headline: 'MSF Gaza clinic strike kills 2; WHO condemns',
+    metric: '2 guards killed:', summary: 'late Fri strike condemned Sat by WHO & UN; IDF alleges operatives',
+    source: 'Sat 28 Nov · Reuters · WHO · UN · MSF', drawScene: drawSceneGazaMSF,
   },
 ];
 
 const WIRE_COL1: readonly WireStory[] = [
-  { id: 15, place: 'UK DWP', text: 'Cyber-attack takes portals offline', source: 'Guardian', color: INDIGO },
-  { id: 16, place: 'Aden', text: 'Armed boarders seize & leave ship', source: 'UKMTO', color: ORANGE },
-  { id: 17, place: 'Hormuz', text: 'Iran claims recon drone downed', source: 'MEE', color: AMBER },
-  { id: 18, place: 'Riyadh', text: 'Coalition downs missile; Sanaa hit', source: 'AFP', color: CRIMSON },
-  { id: 19, place: 'Saab/Ukr', text: 'Sweden Saab wins €450m radar deal', source: 'Saab', color: BLUE },
-  { id: 20, place: 'Bryansk', text: 'Drone strikes bus in Klimovo; 9 hurt', source: 'Reuters', color: CRIMSON },
-  { id: 21, place: 'W. Bank', text: 'Masked settlers attack utility crews', source: 'ToI', color: ORANGE },
-  { id: 22, place: 'Sudan', text: 'Burhan warns neighbors over RSF', source: 'STrib', color: ORANGE },
+  { id: 17, place: 'UK DWP', text: 'Cyber-attack takes portals offline', source: 'Guardian', color: INDIGO },
+  { id: 18, place: 'Aden', text: 'Armed boarders seize & leave ship', source: 'UKMTO', color: ORANGE },
+  { id: 19, place: 'Hormuz', text: 'Iran claims recon drone downed', source: 'MEE', color: AMBER },
+  { id: 20, place: 'Riyadh', text: 'Coalition downs missile; Sanaa hit', source: 'AFP', color: CRIMSON },
+  { id: 21, place: 'Saab/Ukr', text: 'Sweden Saab wins €450m radar deal', source: 'Saab', color: BLUE },
+  { id: 22, place: 'Bryansk', text: 'Drone strikes bus in Klimovo; 9 hurt', source: 'Reuters', color: CRIMSON },
+  { id: 23, place: 'W. Bank', text: 'Masked settlers attack utility crews', source: 'ToI', color: ORANGE },
+  { id: 24, place: 'Sudan', text: 'Burhan warns neighbors over RSF', source: 'STrib', color: ORANGE },
 ];
 
 const WIRE_COL2: readonly WireStory[] = [
-  { id: 23, place: 'Donghae', text: 'S. Korea starts GW AI data hub', source: 'Chosun', color: INDIGO },
-  { id: 24, place: 'France', text: '44,500 march on costs & rights', source: 'AFP', color: BLUE },
-  { id: 25, place: 'Paris', text: '8 nations urge PA polls by Q1 2027', source: 'ANI', color: BLUE },
-  { id: 26, place: 'Algeria', text: '34.52% turnout in local council vote', source: 'ANIE', color: BLUE },
-  { id: 27, place: 'Nigeria', text: 'INEC tests BVAS across 36 states', source: 'Channels', color: BLUE },
-  { id: 28, place: 'Tbilisi', text: 'Thousands rally 2 yrs after EU freeze', source: 'JAM', color: ORANGE },
-  { id: 29, place: 'Tirana', text: 'Student protest clashes hurt dozens', source: 'AP', color: CRIMSON },
-  { id: 30, place: 'Sarawak', text: 'GPS takes 29/82 seats unopposed', source: 'CNA', color: BLUE },
+  { id: 25, place: 'Donghae', text: 'S. Korea starts GW AI data hub', source: 'Chosun', color: INDIGO },
+  { id: 26, place: 'France', text: '44,500 march on costs & rights', source: 'AFP', color: BLUE },
+  { id: 27, place: 'Paris', text: '8 nations urge PA polls by Q1 2027', source: 'ANI', color: BLUE },
+  { id: 28, place: 'Algeria', text: '34.52% turnout in local council vote', source: 'ANIE', color: BLUE },
+  { id: 29, place: 'Nigeria', text: 'INEC tests BVAS across 36 states', source: 'Channels', color: BLUE },
+  { id: 30, place: 'Tbilisi', text: 'Thousands rally 2 yrs after EU freeze', source: 'JAM', color: ORANGE },
+  { id: 31, place: 'Tirana', text: 'Student protest clashes hurt dozens', source: 'AP', color: CRIMSON },
+  { id: 32, place: 'Sarawak', text: 'GPS takes 29/82 seats unopposed', source: 'CNA', color: BLUE },
 ];
 
 const WIRE_COL3: readonly WireStory[] = [
-  { id: 31, place: 'Kamchatka', text: 'Deep M6.7 quake; no tsunami', source: 'USGS', color: GREEN },
-  { id: 32, place: 'US Grid', text: 'Recovery after >900k storm cuts', source: 'CTV', color: ORANGE },
-  { id: 33, place: 'US Travel', text: 'Thousands of flights storm-delayed', source: 'AJ', color: ORANGE },
-  { id: 34, place: 'Wyoming', text: 'Rockies snow forecast up to ~20 in', source: 'NWS', color: TEAL },
-  { id: 35, place: 'Vietnam', text: 'Quang Ngai floods hit ~1,700 homes', source: 'VnExp', color: TEAL },
-  { id: 36, place: 'Peru/Ecu', text: 'El Nino storms flood Piura deep', source: 'Guardian', color: TEAL },
-  { id: 37, place: 'Honduras', text: 'Ravine bus crash kills 9, hurts 28', source: 'Tuko', color: CRIMSON },
-  { id: 38, place: 'Dili', text: 'Timor-Leste marks 51 yrs indep.', source: 'Tatoli', color: GREEN },
+  { id: 33, place: 'Kamchatka', text: 'Deep M6.7 quake; no tsunami', source: 'USGS', color: GREEN },
+  { id: 34, place: 'US Grid', text: 'Recovery after >900k storm cuts', source: 'CTV', color: ORANGE },
+  { id: 35, place: 'US Travel', text: 'Thousands of flights storm-delayed', source: 'AJ', color: ORANGE },
+  { id: 36, place: 'Wyoming', text: 'Rockies snow forecast up to ~20 in', source: 'NWS', color: TEAL },
+  { id: 37, place: 'Vietnam', text: 'Quang Ngai floods hit ~1,700 homes', source: 'VnExp', color: TEAL },
+  { id: 38, place: 'Peru/Ecu', text: 'El Nino storms flood Piura deep', source: 'Guardian', color: TEAL },
+  { id: 39, place: 'Honduras', text: 'Ravine bus crash kills 9, hurts 28', source: 'Tuko', color: CRIMSON },
+  { id: 40, place: 'Dili', text: 'Timor-Leste marks 51 yrs indep.', source: 'Tatoli', color: GREEN },
 ];
 
 const WIRE_COL4: readonly WireStory[] = [
-  { id: 39, place: 'Qatar F1', text: 'Russell takes pole (Mercedes 1-2)', source: 'F1.com', color: GREEN },
-  { id: 40, place: 'London', text: 'All Blacks beat England 26-8', source: 'AB', color: GREEN },
-  { id: 41, place: 'Bologna', text: 'Davis Cup: Spain beat GB 2-0', source: 'LTA', color: GREEN },
-  { id: 42, place: 'Man Utd', text: 'Brentford stun United 4-0 away', source: 'BFC', color: GREEN },
-  { id: 43, place: 'Columbus', text: 'Ohio State rout Michigan 45-0', source: 'AP', color: GREEN },
-  { id: 44, place: 'Christchurch', text: 'Test Day 2: Ind 116/6 vs NZ 356', source: 'ICC', color: GREEN },
-  { id: 45, place: 'Geneva', text: 'World Chess: Gukesh-Sindarov 2-2', source: 'FIDE', color: GREEN },
-  { id: 46, place: 'Tokyo/Saly', text: 'Malinin 9th GP; Senegal 4-2', source: 'Guard./CAF', color: GREEN },
+  { id: 41, place: 'Qatar F1', text: 'Russell takes pole (Mercedes 1-2)', source: 'F1.com', color: GREEN },
+  { id: 42, place: 'London', text: 'All Blacks beat England 26-8', source: 'AB', color: GREEN },
+  { id: 43, place: 'Bologna', text: 'Davis Cup: Spain beat GB 2-0', source: 'LTA', color: GREEN },
+  { id: 44, place: 'Man Utd', text: 'Brentford stun United 4-0 away', source: 'BFC', color: GREEN },
+  { id: 45, place: 'Columbus', text: 'Ohio State rout Michigan 45-0', source: 'AP', color: GREEN },
+  { id: 46, place: 'Christchurch', text: 'Test Day 2: Ind 116/6 vs NZ 356', source: 'ICC', color: GREEN },
+  { id: 47, place: 'Geneva', text: 'World Chess: Gukesh-Sindarov 2-2', source: 'FIDE', color: GREEN },
+  { id: 48, place: 'Tokyo/Saly', text: 'Malinin 9th GP; Senegal 4-2', source: 'Guard./CAF', color: GREEN },
 ];
 
-function drawDispatchCard(c: Canvas2D, f: FontRenderer, st: CardStory, cx: number, cy: number, cardW: number, cardH: number, sceneH: number, hSize: number): void {
-  c.fillRect(cx, cy, cardW, cardH, solid(CARD_BG));
-  c.strokeRoundRect(cx, cy, cardW, cardH, 0, 1, RULE);
-
-  st.drawScene(c, cx + 1, cy + 1, cardW - 2, sceneH);
-  drawPinCircle(c, f, cx + 11, cy + 11, 6.8, st.id, st.id === 14 ? TEAL : NAVY, WHITE);
-  drawBadge(c, f, cx + 22, cy + 4.5, st.status, statusColor(st.status), WHITE, 6.6);
-  const tw = f.measure(st.topic, 6.6, true, false, false, 0.94) + 9;
-  drawBadge(c, f, cx + cardW - tw - 4, cy + 4.5, st.topic, NAVY, WHITE, 6.6);
-
-  f.drawText(c, st.region, cx + 6, cy + sceneH + 3.5, 7.6, st.regionColor, { bold: true, cond: 0.94 });
-  const hLines = f.wrapText(st.headline, cardW - 12, hSize, true, false, false, 0.94).slice(0, 2);
-  const hPitch = hSize + 1.4;
-  for (let li = 0; li < hLines.length; li++) {
-    f.drawText(c, hLines[li]!, cx + 6, cy + sceneH + 13.5 + li * hPitch, hSize, INK, { bold: true, cond: 0.94 });
-  }
-
-  const bodyY = cy + sceneH + 15 + hLines.length * hPitch + 1.5;
-  const mW = f.drawText(c, st.metric, cx + 6, bodyY, 8.2, st.regionColor, { bold: true, cond: 0.94 });
-  const firstSpace = cardW - 12 - mW;
-  const words = st.summary.trim().split(/\s+/);
+function drawInlineSummary(
+  c: Canvas2D,
+  f: FontRenderer,
+  metric: string,
+  summary: string,
+  rx: number,
+  bodyY: number,
+  maxW: number,
+  metricColor: RGBA,
+  footerLineY: number,
+): void {
+  const mW = f.drawText(c, metric, rx, bodyY, 8.2, metricColor, { bold: true, cond: 0.94 });
+  const firstSpace = maxW - mW;
+  const words = summary.trim().split(/\s+/);
   let line1 = '';
   let used = 0;
   for (let wi = 0; wi < words.length; wi++) {
@@ -2366,19 +2423,77 @@ function drawDispatchCard(c: Canvas2D, f: FontRenderer, st: CardStory, cx: numbe
       used = wi + 1;
     } else break;
   }
-  if (line1) f.drawText(c, ` ${line1}`, cx + 6 + mW, bodyY, 8.1, INK_2, { cond: 0.93 });
+  if (line1) f.drawText(c, ` ${line1}`, rx + mW, bodyY, 8.1, INK_2, { cond: 0.93 });
   const rem = words.slice(used).join(' ');
-  const footerLineY = cy + cardH - 14.5;
-  if (rem && bodyY + 10.5 < footerLineY - 8) {
-    const remLines = f.wrapText(rem, cardW - 12, 8.1, false, false, false, 0.93);
-    const maxRem = bodyY + 21 < footerLineY - 8 ? 2 : 1;
+  if (rem && bodyY + 10.2 < footerLineY - 8) {
+    const remLines = f.wrapText(rem, maxW, 8.1, false, false, false, 0.93);
+    const maxRem = bodyY + 20.5 < footerLineY - 8 ? 2 : 1;
     for (let ri = 0; ri < Math.min(maxRem, remLines.length); ri++) {
-      f.drawText(c, remLines[ri]!, cx + 6, bodyY + (ri + 1) * 10.2, 8.1, INK_2, { cond: 0.93 });
+      f.drawText(c, remLines[ri]!, rx, bodyY + (ri + 1) * 10.0, 8.1, INK_2, { cond: 0.93 });
     }
+  }
+}
+
+function drawDispatchCard(c: Canvas2D, f: FontRenderer, st: CardStory, cx: number, cy: number, cardW: number, cardH: number, sceneH: number, hSize: number): void {
+  c.fillRect(cx, cy, cardW, cardH, solid(CARD_BG));
+  c.strokeRoundRect(cx, cy, cardW, cardH, 0, 1, RULE);
+
+  st.drawScene(c, cx + 1, cy + 1, cardW - 2, sceneH, f);
+  drawPinCircle(c, f, cx + 11, cy + 10.5, 6.6, st.id, st.id === 14 ? TEAL : NAVY, WHITE);
+  drawBadge(c, f, cx + 21, cy + 4, st.status, statusColor(st.status), WHITE, 6.5);
+  const tw = f.measure(st.topic, 6.5, true, false, false, 0.94) + 9;
+  drawBadge(c, f, cx + cardW - tw - 4, cy + 4, st.topic, NAVY, WHITE, 6.5);
+
+  f.drawText(c, st.region, cx + 6, cy + sceneH + 3, 7.3, st.regionColor, { bold: true, cond: 0.94 });
+  const hLines = f.wrapText(st.headline, cardW - 12, hSize, true, false, false, 0.96).slice(0, 2);
+  const hPitch = hSize + 1.4;
+  for (let li = 0; li < hLines.length; li++) {
+    f.drawText(c, hLines[li]!, cx + 6, cy + sceneH + 12 + li * hPitch, hSize, INK, { bold: true, cond: 0.96 });
+  }
+
+  const bodyY = cy + sceneH + 13.5 + hLines.length * hPitch;
+  const footerLineY = cy + cardH - 14;
+  if (bodyY + 8 <= footerLineY - 1) {
+    drawInlineSummary(c, f, st.metric, st.summary, cx + 6, bodyY, cardW - 12, st.regionColor, footerLineY);
   }
 
   c.line(cx + 6, footerLineY, cx + cardW - 6, footerLineY, 0.6, hex('#E2DAC8'));
-  f.drawText(c, st.source, cx + 6, cy + cardH - 11.5, 7.3, SLATE, { cond: 0.93 });
+  f.drawText(c, st.source, cx + 6, cy + cardH - 11.2, 7.2, SLATE, { cond: 0.93 });
+}
+
+function drawSplitCard(c: Canvas2D, f: FontRenderer, st: CardStory, cx: number, cy: number, cardW: number, cardH: number, sceneW: number, hSize: number): void {
+  c.fillRect(cx, cy, cardW, cardH, solid(CARD_BG));
+  c.strokeRoundRect(cx, cy, cardW, cardH, 0, 1, RULE);
+
+  const sx = cx + 3;
+  const sy = cy + 3;
+  const sh = cardH - 6;
+  st.drawScene(c, sx, sy, sceneW, sh, f);
+  const pinFill = st.id === 15 ? GREEN : st.id === 16 ? CRIMSON : st.id === 14 ? TEAL : NAVY;
+  const pinRing = st.id === 15 ? GOLD : WHITE;
+  drawPinCircle(c, f, sx + 10, sy + 10, 6.6, st.id, pinFill, pinRing);
+  drawBadge(c, f, sx + 20, sy + 3.5, st.status, statusColor(st.status), WHITE, 6.3);
+
+  const rx = sx + sceneW + 6;
+  const rw = cardW - sceneW - 14;
+  f.drawText(c, st.region, rx, cy + 4.5, 7.2, st.regionColor, { bold: true, cond: 0.94 });
+  const tw = f.measure(st.topic, 6.3, true, false, false, 0.94) + 8;
+  drawBadge(c, f, cx + cardW - tw - 4, cy + 3.5, st.topic, NAVY, st.id === 15 ? GOLD : WHITE, 6.3);
+
+  const hLines = f.wrapText(st.headline, rw, hSize, true, false, false, 0.96).slice(0, 2);
+  const hPitch = hSize + 1.4;
+  for (let li = 0; li < hLines.length; li++) {
+    f.drawText(c, hLines[li]!, rx, cy + 16.5 + li * hPitch, hSize, INK, { bold: true, cond: 0.96 });
+  }
+
+  const bodyY = cy + 18 + hLines.length * hPitch;
+  const footerLineY = cy + cardH - 14;
+  if (bodyY + 8 <= footerLineY - 1) {
+    drawInlineSummary(c, f, st.metric, st.summary, rx, bodyY, rw, st.regionColor, footerLineY);
+  }
+
+  c.line(rx, footerLineY, cx + cardW - 6, footerLineY, 0.6, hex('#E2DAC8'));
+  f.drawText(c, st.source, rx, cy + cardH - 11.2, 7.2, SLATE, { cond: 0.93 });
 }
 
 // ---------- Asymmetric Atlas-First Broadsheet Composition ----------
@@ -2388,48 +2503,48 @@ function buildBroadsheet(): Buffer {
   const f = new FontRenderer();
 
   // ZONE 1: Masthead + Ear Boxes + 12 Region Pills
-  c.fillRect(12, 6, 1000, 17, solid(NAVY));
-  f.drawText(c, 'THE WORLD CHRONICLE · SPECIAL EDITION', 19, 8.5, 10.2, GOLD, { bold: true });
+  c.fillRect(12, 6, 1000, 15, solid(NAVY));
+  f.drawText(c, 'THE WORLD CHRONICLE · SPECIAL EDITION', 19, 7.8, 9.8, GOLD, { bold: true });
   f.drawText(
     c,
-    '46 VERIFIED STORIES · 12 REGIONS · 25 FIELDS · 14 DRAWN SCENES · SAT 28 NOV 2026 ONLY',
+    '48 VERIFIED STORIES · 12 REGIONS · 26 FIELDS · 16 DRAWN SCENES · SAT 28 NOV 2026 ONLY',
     1005,
-    8.8,
-    9.4,
+    8.2,
+    9.1,
     hex('#ECE6D8'),
     { bold: true, align: 'right', cond: 0.94 },
   );
 
   // Left & Right Ear Boxes
-  c.fillRect(12, 26, 128, 36, solid(CARD_BG));
-  c.strokeRoundRect(12, 26, 128, 36, 0, 1, RULE);
-  drawBadge(c, f, 18, 29.5, '24H UTC WINDOW', CRIMSON, WHITE, 6.8);
-  f.drawText(c, '00:00 - 24:00 UTC', 18, 46.5, 8.4, INK, { bold: true, cond: 0.94 });
+  c.fillRect(12, 23, 128, 33, solid(CARD_BG));
+  c.strokeRoundRect(12, 23, 128, 33, 0, 1, RULE);
+  drawBadge(c, f, 18, 26, '24H UTC WINDOW', CRIMSON, WHITE, 6.7);
+  f.drawText(c, '00:00 - 24:00 UTC', 18, 42, 8.3, INK, { bold: true, cond: 0.94 });
 
-  c.fillRect(884, 26, 128, 36, solid(CARD_BG));
-  c.strokeRoundRect(884, 26, 128, 36, 0, 1, RULE);
-  drawBadge(c, f, 890, 29.5, 'PRIMARY SOURCES', NAVY, GOLD, 6.8);
-  f.drawText(c, 'Markets Closed Sat.', 890, 46.5, 8.4, INK_2, { bold: true, cond: 0.94 });
+  c.fillRect(884, 23, 128, 33, solid(CARD_BG));
+  c.strokeRoundRect(884, 23, 128, 33, 0, 1, RULE);
+  drawBadge(c, f, 890, 26, 'PRIMARY SOURCES', NAVY, GOLD, 6.7);
+  f.drawText(c, 'Markets Closed Sat.', 890, 42, 8.3, INK_2, { bold: true, cond: 0.94 });
 
   // Giant Centered Serif Masthead + Summary Deck
-  f.drawText(c, 'Saturday, 28 November 2026', 512, 24, 38, INK, { bold: true, serif: true, align: 'center' });
+  f.drawText(c, 'Saturday, 28 November 2026', 512, 21.5, 34, INK, { bold: true, serif: true, align: 'center' });
   f.drawText(
     c,
-    'Taiwan keeps Taipei & passes 61.99% nuclear vote · Victoria ousts Labor · Afghan blast kills 10 · AI crypto & Donghae hub',
+    'Taiwan keeps Taipei & passes 61.99% nuclear vote · Victoria ousts Labor · Black Friday $13.1B · Afghan blast · Gaza MSF strike',
     512,
-    64.5,
-    10.4,
+    56.5,
+    9.8,
     INK_2,
     { italic: true, align: 'center', cond: 0.95 },
   );
 
-  // 12 Region Diversity Pills (46 total)
+  // 12 Region Diversity Pills (48 total)
   const regionPills: readonly [string, RGBA][] = [
-    ['N. AMERICA 5', CRIMSON],
+    ['N. AMERICA 6', CRIMSON],
     ['LATIN AM. 4', GREEN],
     ['EUROPE 6', BLUE],
     ['RUS/UKR 4', AMBER],
-    ['MID. EAST 6', ORANGE],
+    ['MID. EAST 7', ORANGE],
     ['AFRICA 4', hex('#6E5B1C')],
     ['S. ASIA 2', CRIMSON],
     ['E. ASIA 5', BLUE],
@@ -2439,145 +2554,145 @@ function buildBroadsheet(): Buffer {
     ['SPACE 1', hex('#1F4E78')],
   ];
   let px = 12;
-  const pillY = 81;
-  const totalPillsW = regionPills.reduce((acc, [lbl]) => acc + Math.ceil(f.measure(lbl, 7.2, true, false, false, 0.94) + 9), 0);
+  const pillY = 70;
+  const totalPillsW = regionPills.reduce((acc, [lbl]) => acc + Math.ceil(f.measure(lbl, 7.1, true, false, false, 0.94) + 9), 0);
   const pillGap = (1000 - totalPillsW) / (regionPills.length - 1);
   for (const [lbl, col] of regionPills) {
-    const pw = drawBadge(c, f, px, pillY, lbl, col, WHITE, 7.2);
+    const pw = drawBadge(c, f, px, pillY, lbl, col, WHITE, 7.1);
     px += pw + pillGap;
   }
-  c.line(12, 97.5, 1012, 97.5, 1.4, NAVY);
-  c.line(12, 100, 1012, 100, 0.8, CRIMSON);
+  c.line(12, 84.5, 1012, 84.5, 1.4, NAVY);
+  c.line(12, 86.8, 1012, 86.8, 0.8, CRIMSON);
 
-  // ZONE 2: Asymmetric Upper Front Page (y = 104..448)
-  // Left Election Column (x = 12..344, width = 332)
+  // ZONE 2: Asymmetric Upper Front Page (y = 89..410)
+  // Left Election Column (x = 12..354, width = 342)
   const heroX = 12;
-  const heroW = 332;
-  const heroY = 104;
+  const heroW = 342;
+  const heroY = 89;
   const heroH = 207;
   c.fillRect(heroX, heroY, heroW, heroH, solid(CARD_BG));
   c.strokeRoundRect(heroX, heroY, heroW, heroH, 0, 1, RULE);
-  f.drawText(c, '1 · E. ASIA · TAIPEI · VOTE & ENERGY', heroX + 6, heroY + 4.5, 7.8, BLUE, { bold: true, cond: 0.94 });
-  drawBadge(c, f, heroX + heroW - 56, heroY + 3, 'CONFIRMED', BLUE, WHITE, 6.8);
+  f.drawText(c, '1 · E. ASIA · TAIPEI · VOTE & ENERGY', heroX + 6, heroY + 4, 7.6, BLUE, { bold: true, cond: 0.94 });
+  drawBadge(c, f, heroX + heroW - 56, heroY + 2.5, 'CONFIRMED', BLUE, WHITE, 6.6);
 
   const taiX = heroX + 4;
-  const taiY = heroY + 17;
+  const taiY = heroY + 15.5;
   const taiW = heroW - 8;
-  const taiH = 66;
+  const taiH = 51;
   drawSceneTaipei(c, taiX, taiY, taiW, taiH);
-  drawPinCircle(c, f, taiX + 11, taiY + 11, 7.5, 1, CRIMSON, GOLD);
-  drawBadge(c, f, taiX + taiW - 62, taiY + 4, 'LOCAL VOTE', NAVY, GOLD, 6.8);
-  c.fillRect(taiX, taiY + taiH, taiW, 13, solid(NAVY));
-  f.drawText(c, '33 Chinese jets & 8 warships tracked near Taiwan (24h)', taiX + 5, taiY + taiH + 2, 7.4, WHITE, { bold: true, cond: 0.94 });
+  drawPinCircle(c, f, taiX + 11, taiY + 10.5, 7.0, 1, CRIMSON, GOLD);
+  drawBadge(c, f, taiX + taiW - 60, taiY + 3.5, 'LOCAL VOTE', NAVY, GOLD, 6.6);
+  c.fillRect(taiX, taiY + taiH, taiW, 12, solid(NAVY));
+  f.drawText(c, '33 Chinese jets & 8 warships tracked near Taiwan (24h)', taiX + 5, taiY + taiH + 1.6, 7.3, WHITE, { bold: true, cond: 0.94 });
 
-  f.drawText(c, 'KMT holds 11 posts; DPP doubles', heroX + 6, heroY + 99, 12.2, INK, { bold: true, cond: 0.95 });
-  f.drawText(c, 'to 10; 61.99% nuclear vote passes', heroX + 6, heroY + 113, 12.2, INK, { bold: true, cond: 0.95 });
+  // Large Lead Headline legible at 300px
+  f.drawText(c, 'KMT holds 11; DPP hits 10;', heroX + 6, heroY + 81, 19.2, INK, { bold: true, cond: 0.96 });
+  f.drawText(c, '61.99% nuclear vote passes', heroX + 6, heroY + 102, 19.2, INK, { bold: true, cond: 0.96 });
 
   // 22-seat Waffle Grid
-  f.drawText(c, '22 CITIES & COUNTIES: KMT 11 (-3) · IND 1 · DPP 10 (+5)', heroX + 6, heroY + 130, 7.3, SLATE, { bold: true, cond: 0.94 });
-  const sqS = 11.4;
-  const sqG = 2.9;
+  f.drawText(c, '22 CITIES & COUNTIES: KMT 11 (-3) · IND 1 · DPP 10 (+5)', heroX + 6, heroY + 123, 7.3, SLATE, { bold: true, cond: 0.94 });
+  const sqS = 11.8;
+  const sqG = 2.95;
   for (let i = 0; i < 22; i++) {
-    c.fillRoundRect(heroX + 6 + i * (sqS + sqG), heroY + 140, sqS, 10, 1.5, solid(i < 11 ? BLUE : i === 11 ? SLATE : GREEN));
+    c.fillRoundRect(heroX + 6 + i * (sqS + sqG), heroY + 132.5, sqS, 9.5, 1.5, solid(i < 11 ? BLUE : i === 11 ? SLATE : GREEN));
   }
   // Taipei Mayor Vote Bar
   const bW = heroW - 12;
-  c.fillRoundRect(heroX + 6, heroY + 154, bW * 0.54, 14, 2, solid(BLUE));
-  c.fillRoundRect(heroX + 6 + bW * 0.54 + 1.5, heroY + 154, bW * 0.46 - 1.5, 14, 2, solid(GREEN));
-  f.drawText(c, 'Chiang (KMT): 53.7%', heroX + 10, heroY + 156.5, 8.2, WHITE, { bold: true, cond: 0.94 });
-  f.drawText(c, 'Shen (DPP): 45.7%', heroX + 6 + bW - 4, heroY + 156.5, 8.2, WHITE, { bold: true, align: 'right', cond: 0.94 });
+  c.fillRoundRect(heroX + 6, heroY + 145, bW * 0.54, 13.5, 2, solid(BLUE));
+  c.fillRoundRect(heroX + 6 + bW * 0.54 + 1.5, heroY + 145, bW * 0.46 - 1.5, 13.5, 2, solid(GREEN));
+  f.drawText(c, 'Chiang (KMT): 53.7%', heroX + 10, heroY + 147.2, 8.2, WHITE, { bold: true, cond: 0.94 });
+  f.drawText(c, 'Shen (DPP): 45.7%', heroX + 6 + bW - 4, heroY + 147.2, 8.2, WHITE, { bold: true, align: 'right', cond: 0.94 });
 
   // Referendum No. 22 Nuclear Bar
-  c.fillRoundRect(heroX + 6, heroY + 171, bW, 13, 2, solid(hex('#DED8CA')));
-  c.fillRoundRect(heroX + 6, heroY + 171, bW * 0.62, 13, 2, solid(AMBER));
-  f.drawText(c, 'Ref. 22 Nuclear: 61.99% YES (≈7.4M)', heroX + 10, heroY + 173.2, 7.8, WHITE, { bold: true, cond: 0.94 });
-  f.drawText(c, 'PASSED', heroX + 6 + bW - 4, heroY + 173.2, 7.8, GREEN, { bold: true, align: 'right', cond: 0.94 });
+  c.fillRoundRect(heroX + 6, heroY + 161.5, bW, 13, 2, solid(hex('#DED8CA')));
+  c.fillRoundRect(heroX + 6, heroY + 161.5, bW * 0.62, 13, 2, solid(AMBER));
+  f.drawText(c, 'Ref. 22 Nuclear: 61.99% YES (≈7.4M)', heroX + 10, heroY + 163.7, 7.8, WHITE, { bold: true, cond: 0.94 });
+  f.drawText(c, 'PASSED', heroX + 6 + bW - 4, heroY + 163.7, 7.8, GREEN, { bold: true, align: 'right', cond: 0.94 });
 
-  c.line(heroX + 6, heroY + 190, heroX + heroW - 6, heroY + 190, 0.6, hex('#E2DAC8'));
-  f.drawText(c, '08:00 UTC polls close · Focus Taiwan/CNA · Reuters · AP', heroX + 6, heroY + 194, 7.4, SLATE, { cond: 0.94 });
+  f.drawText(c, 'Unofficial count: DPP flips Taichung & 5 posts from KMT.', heroX + 6, heroY + 178, 7.8, INK_2, { cond: 0.94 });
+  c.line(heroX + 6, heroY + 192, heroX + heroW - 6, heroY + 192, 0.6, hex('#E2DAC8'));
+  f.drawText(c, '08:00 UTC polls close · Focus Taiwan/CNA · Reuters · AP', heroX + 6, heroY + 195, 7.3, SLATE, { cond: 0.94 });
 
-  // #2 Victoria Horizontal Split Feature Card (y = 316..448, height = 132)
-  const vicY = 316;
-  const vicH = 132;
+  // #2 Victoria Horizontal Split Feature Card (y = 301..410, height = 109)
+  const vicY = 301;
+  const vicH = 109;
   c.fillRect(heroX, vicY, heroW, vicH, solid(CARD_BG));
   c.strokeRoundRect(heroX, vicY, heroW, vicH, 0, 1, RULE);
-  drawSceneVictoria(c, heroX + 4, vicY + 4, 114, vicH - 8);
-  drawPinCircle(c, f, heroX + 15, vicY + 15, 7, 2, NAVY, WHITE);
-  drawBadge(c, f, heroX + 26, vicY + 8, 'CONFIRMED', BLUE, WHITE, 6.6);
-  const vx = heroX + 124;
-  const vw = heroW - 130;
-  f.drawText(c, 'OCEANIA · MELBOURNE', vx, vicY + 6, 7.6, BLUE, { bold: true, cond: 0.94 });
-  drawBadge(c, f, vx + vw - 52, vicY + 4, 'LABOR OUT', NAVY, GOLD, 6.6);
-  const vLines = f.wrapText('Coalition landslide ends 12 years of Labor rule', vw, 11.2, true, false, false, 0.94);
-  for (let i = 0; i < Math.min(3, vLines.length); i++) {
-    f.drawText(c, vLines[i]!, vx, vicY + 19 + i * 12.6, 11.2, INK, { bold: true, cond: 0.94 });
+  drawSceneVictoria(c, heroX + 4, vicY + 4, 96, vicH - 8);
+  drawPinCircle(c, f, heroX + 14, vicY + 14, 6.8, 2, NAVY, WHITE);
+  drawBadge(c, f, heroX + 24, vicY + 7, 'CONFIRMED', BLUE, WHITE, 6.4);
+  const vx = heroX + 106;
+  const vw = heroW - 112;
+  f.drawText(c, 'OCEANIA · MELBOURNE', vx, vicY + 5.5, 7.4, BLUE, { bold: true, cond: 0.94 });
+  drawBadge(c, f, vx + vw - 50, vicY + 3.5, 'LABOR OUT', NAVY, GOLD, 6.4);
+  const vLines = f.wrapText('Coalition ousts Labor after 12 yrs in Victoria', vw, 15.8, true, false, false, 0.96).slice(0, 2);
+  for (let i = 0; i < vLines.length; i++) {
+    f.drawText(c, vLines[i]!, vx, vicY + 17.5 + i * 17.2, 15.8, INK, { bold: true, cond: 0.96 });
   }
-  const vbY = vicY + 19 + Math.min(3, vLines.length) * 12.6 + 3;
-  f.drawText(c, '12 yrs ended:', vx, vbY, 8.4, BLUE, { bold: true, cond: 0.94 });
-  const sumLines = f.wrapText('Jess Wilson, 36, becomes 1st elected female premier; Ben Carroll loses seat.', vw, 8.2, false, false, false, 0.93);
-  for (let i = 0; i < Math.min(3, sumLines.length); i++) {
-    f.drawText(c, sumLines[i]!, vx, vbY + 11 + i * 10.5, 8.2, INK_2, { cond: 0.93 });
-  }
-  c.line(vx, vicY + vicH - 15, vx + vw, vicY + vicH - 15, 0.6, hex('#E2DAC8'));
-  f.drawText(c, '09:30 UTC · ABC · Guardian · FT', vx, vicY + vicH - 12, 7.3, SLATE, { cond: 0.94 });
+  const vbY = vicY + 18 + vLines.length * 17.2;
+  f.drawText(c, 'Jess Wilson, 36,', vx, vbY, 8.2, BLUE, { bold: true, cond: 0.94 });
+  const vicSum = f.wrapText('1st elected female premier; Carroll loses seat.', vw, 8.0, false, false, false, 0.93);
+  f.drawText(c, vicSum[0] ?? '', vx, vbY + 10.2, 8.0, INK_2, { cond: 0.93 });
+  c.line(vx, vicY + vicH - 14.5, vx + vw, vicY + vicH - 14.5, 0.6, hex('#E2DAC8'));
+  f.drawText(c, '09:30 UTC · ABC · Guardian · FT', vx, vicY + vicH - 11.5, 7.2, SLATE, { cond: 0.94 });
 
-  // Right Centerpiece: Giant Dark-Atlas World Map (x = 352..856) + KPI Sidebar (x = 862..1012)
-  drawDarkAtlasMap(c, f, 352, 104, 504, 214);
+  // Right Centerpiece: Giant Dark-Atlas World Map (x = 360..848) + KPI Sidebar (x = 854..1012)
+  drawDarkAtlasMap(c, f, 360, 89, 488, 185);
 
-  const kpiX = 862;
-  const kpiW = 150;
-  const kpiY = 104;
-  const kpiH = 214;
+  const kpiX = 854;
+  const kpiW = 158;
+  const kpiY = 89;
+  const kpiH = 185;
   c.fillRect(kpiX, kpiY, kpiW, kpiH, solid(NAVY));
   c.strokeRoundRect(kpiX, kpiY, kpiW, kpiH, 0, 1, hex('#2D4B73'));
-  c.fillRect(kpiX, kpiY, kpiW, 17, solid(hex('#1B3454')));
-  f.drawText(c, 'DAY IN NUMBERS', kpiX + kpiW * 0.5, kpiY + 3.5, 9.0, GOLD, { bold: true, align: 'center' });
+  c.fillRect(kpiX, kpiY, kpiW, 16, solid(hex('#1B3454')));
+  f.drawText(c, 'DAY IN NUMBERS', kpiX + kpiW * 0.5, kpiY + 3, 9.0, GOLD, { bold: true, align: 'center' });
 
   const kpis: readonly [string, string, RGBA][] = [
+    ['$13.1B', 'US Black Friday (+11.1%)', GOLD],
     ['1,246', 'drones claimed (Russia)', hex('#F6AD55')],
     ['61.99%', 'Taiwan nuclear YES', hex('#68D391')],
-    ['53.7%', 'Chiang keeps Taipei', hex('#63B3ED')],
     ['M6.7 / M5.0', 'Kamchatka & LA quakes', hex('#FC8181')],
-    ['44,500', 'French protesters', GOLD],
+    ['44,500', 'French protesters', hex('#63B3ED')],
     ['34.52%', 'Algeria local turnout', hex('#81E6D9')],
   ];
   for (let ki = 0; ki < kpis.length; ki++) {
     const [val, lbl, col] = kpis[ki]!;
-    const ky = kpiY + 21 + ki * 31.5;
-    if (ki > 0) c.line(kpiX + 8, ky - 2, kpiX + kpiW - 8, ky - 2, 0.6, hex('#284366'));
-    f.drawText(c, val, kpiX + 9, ky, 13.6, col, { bold: true, cond: 0.94 });
-    f.drawText(c, lbl, kpiX + 9, ky + 15.5, 7.8, hex('#CBD5E1'), { cond: 0.94 });
+    const ky = kpiY + 19 + ki * 27.4;
+    if (ki > 0) c.line(kpiX + 8, ky - 1.8, kpiX + kpiW - 8, ky - 1.8, 0.6, hex('#284366'));
+    f.drawText(c, val, kpiX + 9, ky, 14.8, col, { bold: true, cond: 0.95 });
+    f.drawText(c, lbl, kpiX + 9, ky + 15.2, 7.6, hex('#CBD5E1'), { cond: 0.94 });
   }
 
-  // 3 Horizontal Feature Cards Below Map (#3, #4, #5)
+  // 3 Vertical Feature Cards Below Map (#3, #4, #5)
   for (let i = 0; i < SUBMAP_CARDS.length; i++) {
-    drawDispatchCard(c, f, SUBMAP_CARDS[i]!, 352 + i * 223, 324, 214, 124, 44, 10.2);
+    drawDispatchCard(c, f, SUBMAP_CARDS[i]!, 360 + i * 220, 279, 212, 131, 34, 15.4);
   }
 
-  // ZONE 3: Row A (4 cards #6-#9) + Plotted 24H UTC Spine + Row B (5 cards #10-#14)
+  // ZONE 3: Row A (4 cards #6-#9) + Plotted 24H UTC Spine + Row B (4 cards #10-#13) + Row C (3 Split Cards #14-#16)
   for (let i = 0; i < MID_ROW_CARDS.length; i++) {
-    drawDispatchCard(c, f, MID_ROW_CARDS[i]!, 12 + i * 252, 454, 244, 124, 46, 10.3);
+    drawDispatchCard(c, f, MID_ROW_CARDS[i]!, 12 + i * 252, 415, 244, 114, 32, 15.8);
   }
 
-  // Plotted 24H UTC Chronology Spine (y = 584..616)
-  const spY = 584;
-  c.fillRect(12, spY, 1000, 32, solid(BAND_BG));
-  c.strokeRoundRect(12, spY, 1000, 32, 0, 1, NAVY);
-  c.fillRect(12, spY, 92, 32, solid(NAVY));
-  f.drawText(c, '24H UTC', 58, spY + 5, 9.5, GOLD, { bold: true, align: 'center' });
-  f.drawText(c, 'CHRONOLOGY', 58, spY + 17, 7.6, WHITE, { bold: true, align: 'center', cond: 0.92 });
+  // Plotted 24H UTC Chronology Spine (y = 533..559)
+  const spY = 533;
+  c.fillRect(12, spY, 1000, 26, solid(BAND_BG));
+  c.strokeRoundRect(12, spY, 1000, 26, 0, 1, NAVY);
+  c.fillRect(12, spY, 92, 26, solid(NAVY));
+  f.drawText(c, '24H UTC', 58, spY + 3, 9.2, GOLD, { bold: true, align: 'center' });
+  f.drawText(c, 'CHRONOLOGY', 58, spY + 14, 7.4, WHITE, { bold: true, align: 'center', cond: 0.92 });
 
   const axX0 = 122;
   const axX1 = 996;
-  const axY = spY + 16;
+  const axY = spY + 13;
   c.line(axX0, axY, axX1, axY, 1.3, NAVY);
   for (let hr = 0; hr <= 24; hr += 4) {
     const hxPos = axX0 + (hr / 24) * (axX1 - axX0);
-    c.line(hxPos, axY - 3, hxPos, axY + 3, 1, NAVY);
+    c.line(hxPos, axY - 2.5, hxPos, axY + 2.5, 1, NAVY);
     if (hr === 0) {
-      f.drawText(c, '00:00', hxPos - 2, axY + 5, 6.8, SLATE, { bold: true, align: 'left' });
+      f.drawText(c, '00:00', hxPos - 2, axY + 4, 6.6, SLATE, { bold: true, align: 'left' });
     } else if (hr === 24) {
-      f.drawText(c, '24:00', hxPos + 4, axY + 5, 6.8, SLATE, { bold: true, align: 'right' });
+      f.drawText(c, '24:00', hxPos + 4, axY + 4, 6.6, SLATE, { bold: true, align: 'right' });
     }
   }
   const timeNodes: readonly [number, string, boolean, RGBA][] = [
@@ -2586,8 +2701,8 @@ function buildBroadsheet(): Buffer {
     [8.0, '08:00 Taiwan/SA', true, BLUE],
     [9.5, '09:30 Victoria', false, BLUE],
     [12.0, '12:00 Moe Bye', true, ORANGE],
-    [13.25, '13:15 Kamchatka', false, GREEN],
-    [14.2, '13:30 Macy\'s', true, ORANGE],
+    [13.3, '13:15 M6.7/Macy\'s', false, TEAL],
+    [14.2, '≈14:00 $13.1B', true, GREEN],
     [17.3, '17:30 LA M5.0', false, CRIMSON],
     [18.2, '18:00 Unity', true, BLUE],
     [19.1, '19:00 Algeria', false, TEAL],
@@ -2595,18 +2710,23 @@ function buildBroadsheet(): Buffer {
   ];
   for (const [hr, lbl, above, col] of timeNodes) {
     const nx = axX0 + (hr / 24) * (axX1 - axX0);
-    c.fillCircle(nx, axY, 3.2, solid(col));
-    c.fillCircle(nx, axY, 1.3, solid(WHITE));
-    f.drawText(c, lbl, nx, above ? spY + 3.2 : spY + 21.5, 7.1, INK, { bold: true, align: 'center', cond: 0.92 });
+    c.fillCircle(nx, axY, 3.0, solid(col));
+    c.fillCircle(nx, axY, 1.2, solid(WHITE));
+    f.drawText(c, lbl, nx, above ? spY + 2.0 : spY + 17.5, 6.9, INK, { bold: true, align: 'center', cond: 0.92 });
   }
 
-  // Row B: 5 Cards (#10 - #14)
+  // Row B: 4 Wide Cards (#10 - #13)
   for (let i = 0; i < LOWER_ROW_CARDS.length; i++) {
-    drawDispatchCard(c, f, LOWER_ROW_CARDS[i]!, 12 + i * 201.6, 622, 193.6, 150, 54, 10.0);
+    drawDispatchCard(c, f, LOWER_ROW_CARDS[i]!, 12 + i * 252, 563, 244, 114, 32, 15.8);
   }
 
-  // ZONE 4: 4-Column Global Wire Digest (#15 - #46)
-  const wY = 778;
+  // Row C: 3 Spotlight Horizontal Split Cards (#14 Tiangong, #15 Black Friday $13.1B, #16 MSF Gaza)
+  for (let i = 0; i < SPOTLIGHT_CARDS.length; i++) {
+    drawSplitCard(c, f, SPOTLIGHT_CARDS[i]!, 12 + i * 336, 681, 328, 102, 106, 16.0);
+  }
+
+  // ZONE 4: 4-Column Global Wire Digest (#17 - #48)
+  const wY = 787;
   const wH = 180;
   c.fillRect(12, wY, 1000, wH, solid(CARD_BG));
   c.strokeRoundRect(12, wY, 1000, wH, 0, 1, RULE);
@@ -2625,48 +2745,48 @@ function buildBroadsheet(): Buffer {
     const col = wireCols[ci]!;
     const cx = 16 + ci * (colW + 2);
     if (ci > 0) c.line(cx - 2, wY + 20, cx - 2, wY + wH - 4, 0.7, RULE);
-    f.drawText(c, col.title, cx + 2, wY + 20.5, 7.7, CRIMSON, { bold: true, cond: 0.94 });
+    f.drawText(c, col.title, cx + 2, wY + 20.5, 7.8, CRIMSON, { bold: true, cond: 0.94 });
     c.line(cx + 2, wY + 30.5, cx + colW - 4, wY + 30.5, 0.7, hex('#DDD5C3'));
 
     const pitch = 18.2;
     for (let ii = 0; ii < col.items.length; ii++) {
       const it = col.items[ii]!;
       const iy = wY + 33.5 + ii * pitch;
-      c.fillCircle(cx + 4, iy + 5, 2.1, solid(it.color));
-      const nw = f.drawText(c, String(it.id), cx + 8.5, iy + 0.4, 7.8, it.color, { bold: true, cond: 0.93 });
-      const pw = f.drawText(c, ` ${it.place}`, cx + 8.5 + nw, iy + 0.4, 7.9, INK, { bold: true, cond: 0.93 });
+      c.fillCircle(cx + 4, iy + 5.2, 2.2, solid(it.color));
+      const nw = f.drawText(c, String(it.id), cx + 8.5, iy + 0.2, 8.2, it.color, { bold: true, cond: 0.91 });
+      const pw = f.drawText(c, ` ${it.place}`, cx + 8.5 + nw, iy + 0.2, 8.2, INK, { bold: true, cond: 0.91 });
       const txStart = cx + 10.5 + nw + pw;
       const bodyStr = `${it.text} `;
-      const bw = f.drawText(c, bodyStr, txStart, iy + 0.5, 7.6, INK_2, { cond: 0.91 });
-      f.drawText(c, `(${it.source})`, txStart + bw, iy + 0.5, 7.4, SLATE, { cond: 0.9 });
+      const bw = f.drawText(c, bodyStr, txStart, iy + 0.4, 7.8, INK_2, { cond: 0.89 });
+      f.drawText(c, `(${it.source})`, txStart + bw, iy + 0.4, 7.5, SLATE, { cond: 0.88 });
     }
   }
 
   // ZONE 5: Date Verification Strip + Status Legend
-  const fY = 963;
-  c.fillRect(12, fY, 1000, 34, solid(BAND_BG));
-  c.strokeRoundRect(12, fY, 1000, 34, 0, 1, RULE);
-  drawBadge(c, f, 16, fY + 3.5, 'DATE CHECK', CRIMSON, WHITE, 7.2);
+  const fY = 970;
+  c.fillRect(12, fY, 1000, 32, solid(BAND_BG));
+  c.strokeRoundRect(12, fY, 1000, 32, 0, 1, RULE);
+  drawBadge(c, f, 16, fY + 3, 'DATE CHECK', CRIMSON, WHITE, 7.1);
   f.drawText(
     c,
-    'All 46 stories occurred or were first reported on Sat 28 Nov 2026. Excluded: Fri 27 Nov (MSF Gaza strike · US trade deficit $149.5B · WHO measles · Makkah Alliance · Nizhyn · Black Friday · German budget)',
+    'All 48 stories occurred or were first reported on Sat 28 Nov 2026. Excluded: Fri 27 Nov (US trade deficit $149.5B · WHO measles · Makkah Alliance · Nizhyn · German budget)',
     78,
-    fY + 5,
+    fY + 4.5,
     7.8,
     INK_2,
     { cond: 0.94 },
   );
   f.drawText(
     c,
-    'Thu 26 Nov (UK Strategic Reserve 100k letters · Sinbaungwe strike) · Fri 20 Nov (Virginia measles) · Sun 22 Nov (COP31 collapse) · Sun 29 Nov (Sirik boat · Spain vote · Davis Cup final). Markets closed Saturday.',
+    'Thu 26 Nov (UK Strategic Reserve 100k letters · Sinbaungwe strike) · Fri 20 Nov (Virginia measles) · Sun 22 Nov (COP31 collapse) · Sun 29 Nov (Sirik boat · Spain vote · Davis Cup final). Sat markets closed.',
     16,
-    fY + 19,
-    7.8,
+    fY + 18,
+    7.7,
     SLATE,
     { cond: 0.94 },
   );
 
-  const lY = 1000;
+  const lY = 1004;
   let lx = 14;
   const legendItems: readonly [VerifyStatus, string][] = [
     ['OFFICIAL', 'authority / court / space agency'],
